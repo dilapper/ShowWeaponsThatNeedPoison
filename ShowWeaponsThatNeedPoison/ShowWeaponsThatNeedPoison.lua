@@ -66,7 +66,6 @@ local function createIcon(key, label)
     f:SetFrameStrata("MEDIUM")
     f:SetClampedToScreen(true)
     f:SetMovable(true)
-    f:RegisterForDrag("LeftButton")
 
     f.icon = f:CreateTexture(nil, "ARTWORK")
     f.icon:SetAllPoints()
@@ -99,31 +98,44 @@ local function createIcon(key, label)
     f.label:SetText(label)
     f.label:Hide()
 
-    f:SetScript("OnDragStart", function(self)
+    -- All mouse handling lives on a secure button laid over the icon. It has
+    -- to be secure because the game only lets secure code pick a weapon while
+    -- you are choosing a target for a poison (calling PickupInventoryItem
+    -- from addon code is blocked). It is a child of the icon, so showing and
+    -- hiding the icon in combat still works.
+    local hit = CreateFrame("Button", "ShowWeaponsThatNeedPoison" .. key .. "Hit", f, "SecureActionButtonTemplate")
+    hit:SetAllPoints(f)
+    hit:EnableMouse(true)
+    hit:RegisterForClicks("LeftButtonUp")
+    hit:SetAttribute("useOnKeyDown", false)
+    hit:RegisterForDrag("LeftButton")
+    f.hit = hit
+
+    -- Hover highlight.
+    local highlight = hit:CreateTexture(nil, "HIGHLIGHT")
+    highlight:SetAllPoints()
+    highlight:SetTexture("Interface\\Buttons\\ButtonHilight-Square")
+    highlight:SetBlendMode("ADD")
+
+    hit:SetScript("OnDragStart", function()
         if db.locked then return end
         -- When linked, the off-hand icon is attached to the main-hand one, so
         -- dragging either icon moves the pair by moving the main hand.
-        self.dragTarget = (db.linked and self.key == "OH") and icons.MH or self
-        self.dragTarget:StartMoving()
+        f.dragTarget = (db.linked and f.key == "OH") and icons.MH or f
+        f.dragTarget:StartMoving()
     end)
-    f:SetScript("OnDragStop", function(self)
-        local target = self.dragTarget or self
+    hit:SetScript("OnDragStop", function()
+        local target = f.dragTarget or f
         target:StopMovingOrSizing()
         local point, _, relPoint, x, y = target:GetPoint(1)
         db.points[target.key] = { point, relPoint, x, y }
-        self.dragTarget = nil
+        f.dragTarget = nil
     end)
 
-    -- Hover highlight.
-    f.highlight = f:CreateTexture(nil, "HIGHLIGHT")
-    f.highlight:SetAllPoints()
-    f.highlight:SetTexture("Interface\\Buttons\\ButtonHilight-Square")
-    f.highlight:SetBlendMode("ADD")
-
     -- Weapon tooltip on hover.
-    f:SetScript("OnEnter", function(self)
+    hit:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        if GameTooltip:SetInventoryItem("player", SLOTS[self.key]) then
+        if GameTooltip:SetInventoryItem("player", SLOTS[f.key]) then
             if SpellIsTargeting() then
                 GameTooltip:AddLine("Click to apply to this weapon", 0.4, 1, 0.2)
             end
@@ -132,15 +144,24 @@ local function createIcon(key, label)
             GameTooltip:Hide() -- nothing equipped (placeholder icon)
         end
     end)
-    f:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    hit:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
-    -- Apply a poison: after right-clicking a poison, the game is in item
-    -- targeting mode and waits for a weapon to be picked. Clicking this icon
-    -- picks the weapon, same as clicking it in the character sheet.
-    f:SetScript("OnMouseUp", function(self, button)
-        if button == "LeftButton" and SpellIsTargeting() then
-            PickupInventoryItem(SLOTS[self.key])
+    -- Apply a poison: after right-clicking a poison the game waits for a
+    -- weapon to be picked, and "/use <slot>" picks it. The click only does
+    -- something while the game is waiting for that choice; otherwise it would
+    -- "use" the weapon (some have on-use effects). Secure attributes can't be
+    -- changed in combat, so this works out of combat only.
+    hit:SetScript("PreClick", function(self)
+        if InCombatLockdown() then return end
+        if SpellIsTargeting() then
+            self:SetAttribute("type1", "macro")
+            self:SetAttribute("macrotext1", "/use " .. SLOTS[f.key])
+        else
+            self:SetAttribute("type1", nil)
         end
+    end)
+    hit:SetScript("PostClick", function(self)
+        if not InCombatLockdown() then self:SetAttribute("type1", nil) end
     end)
 
     return f
@@ -199,7 +220,6 @@ local function layout()
             local p = db.points[f.key]
             f:SetPoint(p[1], UIParent, p[2], p[3], p[4])
         end
-        f:EnableMouse(true) -- needed for tooltip and click-to-apply; dragging is gated by db.locked
     end
     positionLockButton()
     if lockButton then lockButton:SetShown(not db.locked) end
@@ -291,7 +311,7 @@ local function update()
             f.time:SetText("")
             setGlow(f, false)
         else
-            if GameTooltip:IsOwned(f) then GameTooltip:Hide() end
+            if GameTooltip:IsOwned(f.hit) then GameTooltip:Hide() end
             f:Hide()
             setGlow(f, false)
         end
