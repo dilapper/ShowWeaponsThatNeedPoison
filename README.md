@@ -1,6 +1,6 @@
-# ShowWeaponsThatNeedPoison
+# Mhmm Poison Reminder
 
-A World of Warcraft addon for Rogues who forget to reapply poisons.
+For Rogues who forget to reapply poisons.
 
 It shows nothing until you have learned the Poisons ability (level 20), and nothing while your weapons are poisoned. When a weapon has no poison, its icon appears with a pulsing green glow: main hand and off hand are separate icons. The off-hand icon never appears if you don't have an off-hand weapon.
 
@@ -16,7 +16,7 @@ Copy the `ShowWeaponsThatNeedPoison` folder into your `Interface/AddOns` directo
 
 ## Options
 
-Open the options panel from Esc > Options > AddOns > ShowWeaponsThatNeedPoison, or with `/swp options`. You can set the icon scale from 0% to 200% (100% is the default, and 0% makes the icons effectively invisible), lock or unlock their positions, and reset everything. Changing the scale keeps the icons centred where they are.
+Open the options panel from Esc > Options > AddOns > Mhmm Poison Reminder, or with `/swp options`. You can set the icon scale from 0% to 200% (100% is the default, and 0% makes the icons effectively invisible), lock or unlock their positions, and reset everything. Changing the scale keeps the icons centred where they are.
 
 ### Linking the icons
 
@@ -41,3 +41,5 @@ The icons start unlocked. Drag each one where you want it, then click **Lock pos
 | `/swp all` | Toggle between Rogue-only and all classes (for testing) |
 
 `/poison` also works as an alias.
+
+A WoW Forever Addon created by and for the Mhmm Guild, developed using AI. These Addons are simple, lightweight and QOL.
