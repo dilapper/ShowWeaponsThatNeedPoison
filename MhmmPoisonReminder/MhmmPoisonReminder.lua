@@ -560,6 +560,31 @@ function openOptions()
 end
 
 local frame = CreateFrame("Frame")
+local EVENTS = {
+    "PLAYER_ENTERING_WORLD",
+    "UNIT_INVENTORY_CHANGED",
+    "PLAYER_EQUIPMENT_CHANGED",
+    "SPELLS_CHANGED", -- learning Poisons
+    "PLAYER_REGEN_ENABLED", -- leave combat: resync click buttons
+    "CURRENT_SPELL_CAST_CHANGED", -- poison targeting starts/stops
+}
+local ticker
+
+-- Stay idle (no events, no timer) on classes the addon has nothing to show.
+local function applyActive()
+    local active = not db.onlyRogue or select(2, UnitClass("player")) == "ROGUE"
+    if active and not ticker then
+        for _, event in ipairs(EVENTS) do frame:RegisterEvent(event) end
+        -- Enchant expiry fires no event, so poll.
+        ticker = C_Timer.NewTicker(0.5, update)
+    elseif not active and ticker then
+        for _, event in ipairs(EVENTS) do frame:UnregisterEvent(event) end
+        ticker:Cancel()
+        ticker = nil
+    end
+    update()
+end
+
 frame:RegisterEvent("ADDON_LOADED")
 frame:SetScript("OnEvent", function(self, event, arg1)
     if event == "ADDON_LOADED" then
@@ -586,14 +611,10 @@ frame:SetScript("OnEvent", function(self, event, arg1)
         createOptionsPanel()
 
         self:UnregisterEvent("ADDON_LOADED")
-        self:RegisterEvent("PLAYER_ENTERING_WORLD")
-        self:RegisterEvent("UNIT_INVENTORY_CHANGED")
-        self:RegisterEvent("PLAYER_EQUIPMENT_CHANGED")
-        self:RegisterEvent("SPELLS_CHANGED") -- learning Poisons
-        self:RegisterEvent("PLAYER_REGEN_ENABLED") -- leave combat: resync click buttons
-        self:RegisterEvent("CURRENT_SPELL_CAST_CHANGED") -- poison targeting starts/stops
-        -- Enchant expiry fires no event, so poll.
-        C_Timer.NewTicker(0.5, update)
+        self:RegisterEvent("PLAYER_LOGIN")
+    elseif event == "PLAYER_LOGIN" then
+        applyActive()
+        return
     end
     update()
 end)
@@ -657,7 +678,7 @@ SlashCmdList.MHMMPOISONREMINDER = function(msg)
             tostring(GetInventoryItemTexture("player", 16)), tostring(GetInventoryItemTexture("player", 17))))
         say(("enchant MH=%s(%s) OH=%s(%s)"):format(tostring(mh), tostring(mhExp), tostring(oh), tostring(ohExp)))
     elseif cmd == "all" then
-        db.onlyRogue = not db.onlyRogue update()
+        db.onlyRogue = not db.onlyRogue applyActive()
         say(db.onlyRogue and "only active on Rogues." or "active on all classes (for testing).")
     else
         say("/mhmmswp options | unlock | lock | scale <0-200> | link | side <x> | gap <0-10> | reset | test | status | all")
