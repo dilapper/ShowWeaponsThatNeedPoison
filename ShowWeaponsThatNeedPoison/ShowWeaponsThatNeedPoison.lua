@@ -34,6 +34,18 @@ local GetItemInfoInstant = (C_Item and C_Item.GetItemInfoInstant) or GetItemInfo
 
 local db
 local icons = {}
+
+-- Applies the valid-target cursor if the mouse is over one of our icons while
+-- the game is waiting for a poison target.
+local function refreshCursor()
+    if not cursorName or not SpellIsTargeting() then return end
+    for _, f in pairs(icons) do
+        if f.hovered then
+            SetCursor(cursorName)
+            return
+        end
+    end
+end
 local lockButton
 local optionsRefresh, createOptionsPanel, openOptions -- defined in the options section
 local applyTint -- defined after setGlow
@@ -172,11 +184,7 @@ local function createIcon(key, label)
     -- sheet's weapon slots, but not over addon frames). Only ever applied
     -- while hovering one of our icons. Re-applied every frame because the
     -- game resets the cursor.
-    hit:SetScript("OnUpdate", function()
-        if cursorName and f.hovered and SpellIsTargeting() then
-            SetCursor(cursorName)
-        end
-    end)
+    hit:SetScript("OnUpdate", refreshCursor)
 
     -- Apply a poison: after right-clicking a poison the game waits for a
     -- weapon to be picked, and "/use <slot>" picks it. The click only does
@@ -578,6 +586,10 @@ end
 local frame = CreateFrame("Frame")
 frame:RegisterEvent("ADDON_LOADED")
 frame:SetScript("OnEvent", function(self, event, arg1)
+    if event == "CURSOR_CHANGED" or event == "CURSOR_UPDATE" then
+        refreshCursor()
+        return
+    end
     if event == "ADDON_LOADED" then
         if arg1 ~= ADDON then return end
         ShowWeaponsThatNeedPoisonDB = ShowWeaponsThatNeedPoisonDB or {}
@@ -608,6 +620,10 @@ frame:SetScript("OnEvent", function(self, event, arg1)
         self:RegisterEvent("SPELLS_CHANGED") -- learning Poisons
         self:RegisterEvent("PLAYER_REGEN_ENABLED") -- leave combat: resync click buttons
         self:RegisterEvent("CURRENT_SPELL_CAST_CHANGED") -- poison targeting starts/stops
+        -- The game resets the cursor on its own schedule; re-apply ours as
+        -- soon as it does (the event name differs between client versions).
+        pcall(self.RegisterEvent, self, "CURSOR_CHANGED")
+        pcall(self.RegisterEvent, self, "CURSOR_UPDATE")
         -- Enchant expiry fires no event, so poll.
         C_Timer.NewTicker(0.5, update)
     end
