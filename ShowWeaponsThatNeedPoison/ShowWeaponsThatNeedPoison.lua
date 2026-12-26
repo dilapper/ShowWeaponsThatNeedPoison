@@ -45,7 +45,7 @@ local function copyDefaults(src, dst)
     end
 end
 
-local function say(msg) print("|cff33ff99ShowWeaponsThatNeedPoison:|r " .. msg) end
+local function say(msg) print("|cff33ff99Mhmm Poison Reminder:|r " .. msg) end
 
 ---------------------------------------------------------------------------
 -- Icon frames
@@ -400,7 +400,7 @@ end
 -- Options panel (Esc > Options > AddOns)
 ---------------------------------------------------------------------------
 
-local PANEL_NAME = "ShowWeaponsThatNeedPoison"
+local PANEL_NAME = "Mhmm Poison Reminder"
 local optionsCategory
 
 function optionsRefresh() end -- replaced once the panel exists
