@@ -32,6 +32,7 @@ local db
 local icons = {}
 local lockButton
 local optionsRefresh, createOptionsPanel, openOptions -- defined in the options section
+local applyTint -- defined after setGlow
 
 local function copyDefaults(src, dst)
     for k, v in pairs(src) do
@@ -143,6 +144,8 @@ local function createIcon(key, label)
     -- Weapon tooltip on hover.
     hit:SetScript("OnEnter", function(self)
         if not f:IsShown() then return end -- stale button over a hidden icon (combat)
+        f.hovered = true
+        applyTint(f)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         if GameTooltip:SetInventoryItem("player", SLOTS[f.key]) then
             if SpellIsTargeting() then
@@ -153,7 +156,11 @@ local function createIcon(key, label)
             GameTooltip:Hide() -- nothing equipped (placeholder icon)
         end
     end)
-    hit:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    hit:SetScript("OnLeave", function()
+        f.hovered = false
+        applyTint(f)
+        GameTooltip:Hide()
+    end)
 
     -- Apply a poison: after right-clicking a poison the game waits for a
     -- weapon to be picked, and "/use <slot>" picks it. The click only does
@@ -210,6 +217,20 @@ local function setGlow(f, on)
     elseif f.glow:IsShown() then
         f.glowAnim:Stop() f.shineAnim:Stop()
         f.glow:Hide() f.shine:Hide()
+    end
+end
+
+-- The glow is green normally. While the game is waiting for a weapon to be
+-- picked for a poison, it turns blue only under the mouse, like the character
+-- sheet's weapon slots do for a valid target. That way nothing else looks
+-- targetable.
+function applyTint(f)
+    if f.hovered and SpellIsTargeting() then
+        f.glow:SetVertexColor(0.3, 0.6, 1)
+        f.shine:SetColorTexture(0.3, 0.6, 1, 0.3)
+    else
+        f.glow:SetVertexColor(0.4, 1, 0.2)
+        f.shine:SetColorTexture(0.5, 1, 0.3, 0.3)
     end
 end
 
@@ -309,7 +330,6 @@ local function update()
         return
     end
 
-    local targeting = SpellIsTargeting()
     local poisonsKnown = knowsPoisons()
     local hasMH, mhExp, _, _, hasOH, ohExp = GetWeaponEnchantInfo()
     local info = {
@@ -353,16 +373,9 @@ local function update()
             setGlow(f, false)
         end
 
-        -- While the game is waiting for a weapon to be picked for a poison,
-        -- tint the glow blue, like the highlight on the character sheet's
-        -- weapon slots, so it is clear the icon can be clicked.
-        if targeting then
-            f.glow:SetVertexColor(0.3, 0.6, 1)
-            f.shine:SetColorTexture(0.3, 0.6, 1, 0.3)
-        else
-            f.glow:SetVertexColor(0.4, 1, 0.2)
-            f.shine:SetColorTexture(0.5, 1, 0.3, 0.3)
-        end
+        -- An icon hidden under the mouse never gets OnLeave.
+        if f.hovered and not f:IsShown() then f.hovered = false end
+        applyTint(f)
     end
     syncAllHits()
 end

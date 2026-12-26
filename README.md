@@ -8,7 +8,7 @@ While the icons are unlocked, dimmed placeholders are always visible so you can 
 
 ## Tooltip and applying poisons
 
-Hover an icon to see the tooltip of the weapon in that slot. To apply a poison without opening your character sheet, right-click the poison in your bags as usual, then left-click the icon of the weapon you want it on. The icons turn blue while the game is waiting for you to pick a weapon. Clicking an icon does nothing unless the game is waiting for you to pick a weapon, and applying this way only works out of combat.
+Hover an icon to see the tooltip of the weapon in that slot. To apply a poison without opening your character sheet, right-click the poison in your bags as usual, then left-click the icon of the weapon you want it on. An icon turns blue when you hover it while the game is waiting for you to pick a weapon. Clicking an icon does nothing unless the game is waiting for you to pick a weapon, and applying this way only works out of combat.
 
 ## Install
 
