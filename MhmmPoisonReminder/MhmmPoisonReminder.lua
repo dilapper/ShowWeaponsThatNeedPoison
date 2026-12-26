@@ -1,4 +1,4 @@
--- ShowWeaponsThatNeedPoison: shows your main-hand / off-hand weapon icons;
+-- MhmmPoisonReminder: shows your main-hand / off-hand weapon icons;
 -- whichever has no poison (temporary weapon enchant) applied glows until you
 -- reapply.
 
@@ -62,7 +62,7 @@ local function pulseAnim(region, lowAlpha)
 end
 
 local function createIcon(key, label)
-    local f = CreateFrame("Frame", "ShowWeaponsThatNeedPoison" .. key, UIParent)
+    local f = CreateFrame("Frame", "MhmmPoisonReminder" .. key, UIParent)
     f.key = key
     f:SetFrameStrata("MEDIUM")
     f:SetClampedToScreen(true)
@@ -109,7 +109,7 @@ local function createIcon(key, label)
     -- the button is NOT a child of the icon and is NOT anchored to it: it
     -- hangs off UIParent and syncHit() copies the icon's position, size and
     -- visibility onto it whenever we're out of combat.
-    local hit = CreateFrame("Button", "ShowWeaponsThatNeedPoison" .. key .. "Hit", UIParent, "SecureActionButtonTemplate")
+    local hit = CreateFrame("Button", "MhmmPoisonReminder" .. key .. "Hit", UIParent, "SecureActionButtonTemplate")
     hit:SetFrameStrata("MEDIUM")
     hit:SetFrameLevel(f:GetFrameLevel() + 5)
     hit:Hide()
@@ -384,14 +384,14 @@ end
 ---------------------------------------------------------------------------
 
 local function createLockButton()
-    local b = CreateFrame("Button", "ShowWeaponsThatNeedPoisonLockButton", UIParent, "UIPanelButtonTemplate")
+    local b = CreateFrame("Button", "MhmmPoisonReminderLockButton", UIParent, "UIPanelButtonTemplate")
     b:SetSize(120, 24)
     b:SetText("Lock position")
     b:SetPoint("TOP", icons.MH, "BOTTOM", 40, -20)
     b:SetScript("OnClick", function()
         db.locked = true
         layout() update()
-        say("locked. Use /swp unlock to move again.")
+        say("locked. Use /mhmmswp unlock to move again.")
     end)
     return b
 end
@@ -421,7 +421,7 @@ function createOptionsPanel()
         frame:SetPoint("TOPLEFT", panel, "TOPLEFT", x, y)
     end
 
-    local slider = CreateFrame("Slider", "ShowWeaponsThatNeedPoisonScaleSlider", panel, "OptionsSliderTemplate")
+    local slider = CreateFrame("Slider", "MhmmPoisonReminderScaleSlider", panel, "OptionsSliderTemplate")
     place(slider, 20, -110)
     slider:SetWidth(260)
     slider:SetMinMaxValues(0, 200)
@@ -439,7 +439,7 @@ function createOptionsPanel()
     end)
 
     -- Link the two icons: off hand attaches to the main hand on one side.
-    local link = CreateFrame("CheckButton", "ShowWeaponsThatNeedPoisonLinkCheck", panel, "UICheckButtonTemplate")
+    local link = CreateFrame("CheckButton", "MhmmPoisonReminderLinkCheck", panel, "UICheckButtonTemplate")
     place(link, 16, -200)
     _G[link:GetName() .. "Text"]:SetText("Link the two icons together")
 
@@ -454,7 +454,7 @@ function createOptionsPanel()
         -- Radio button: a CheckButton skinned with Blizzard's radio texture
         -- (unchecked / checked / highlight laid out side by side). Only one
         -- side is ever selected; refreshLinkWidgets enforces that.
-        local b = CreateFrame("CheckButton", "ShowWeaponsThatNeedPoisonSide" .. s[1], panel)
+        local b = CreateFrame("CheckButton", "MhmmPoisonReminderSide" .. s[1], panel)
         b:SetSize(16, 16)
         place(b, 44 + (i - 1) * 80, -258)
         b:SetNormalTexture("Interface\\Buttons\\UI-RadioButton")
@@ -475,7 +475,7 @@ function createOptionsPanel()
         sideButtons[i] = b
     end
 
-    local gap = CreateFrame("Slider", "ShowWeaponsThatNeedPoisonGapSlider", panel, "OptionsSliderTemplate")
+    local gap = CreateFrame("Slider", "MhmmPoisonReminderGapSlider", panel, "OptionsSliderTemplate")
     place(gap, 44, -325)
     gap:SetWidth(200)
     gap:SetMinMaxValues(0, 10)
@@ -510,7 +510,7 @@ function createOptionsPanel()
         refreshLinkWidgets()
     end)
 
-    local lock = CreateFrame("CheckButton", "ShowWeaponsThatNeedPoisonLockCheck", panel, "UICheckButtonTemplate")
+    local lock = CreateFrame("CheckButton", "MhmmPoisonReminderLockCheck", panel, "UICheckButtonTemplate")
     place(lock, 16, -48)
     _G[lock:GetName() .. "Text"]:SetText("Lock icon positions")
     lock:SetScript("OnClick", function(self)
@@ -564,8 +564,8 @@ frame:RegisterEvent("ADDON_LOADED")
 frame:SetScript("OnEvent", function(self, event, arg1)
     if event == "ADDON_LOADED" then
         if arg1 ~= ADDON then return end
-        ShowWeaponsThatNeedPoisonDB = ShowWeaponsThatNeedPoisonDB or {}
-        db = ShowWeaponsThatNeedPoisonDB
+        MhmmPoisonReminderDB = MhmmPoisonReminderDB or {}
+        db = MhmmPoisonReminderDB
         local version = db.layoutVersion or 1
         -- v1.0.0 defaults overlapped the two icons; reset saved positions once.
         if version < 2 then db.points = nil end
@@ -598,9 +598,9 @@ frame:SetScript("OnEvent", function(self, event, arg1)
     update()
 end)
 
-SLASH_SHOWWEAPONSTHATNEEDPOISON1 = "/swp"
-SLASH_SHOWWEAPONSTHATNEEDPOISON2 = "/poison"
-SlashCmdList.SHOWWEAPONSTHATNEEDPOISON = function(msg)
+SLASH_MHMMPOISONREMINDER1 = "/mhmmswp"
+SLASH_MHMMPOISONREMINDER2 = "/mhmmpoison"
+SlashCmdList.MHMMPOISONREMINDER = function(msg)
     if not db then return end
     local cmd, arg = msg:match("^(%S*)%s*(.-)$")
     cmd = cmd:lower()
@@ -615,7 +615,7 @@ SlashCmdList.SHOWWEAPONSTHATNEEDPOISON = function(msg)
             if optionsRefresh then optionsRefresh() end
             say("scale " .. db.scale .. "%")
         else
-            say("usage: /swp scale 0-200 (100 = default)")
+            say("usage: /mhmmswp scale 0-200 (100 = default)")
         end
     elseif cmd == "link" then
         local v = arg:lower()
@@ -631,7 +631,7 @@ SlashCmdList.SHOWWEAPONSTHATNEEDPOISON = function(msg)
             layout() if optionsRefresh then optionsRefresh() end
             say("off hand sits on the main hand's " .. side:lower() .. ".")
         else
-            say("usage: /swp side top|left|bottom|right")
+            say("usage: /mhmmswp side top|left|bottom|right")
         end
     elseif cmd == "gap" then
         local n = tonumber(arg)
@@ -640,7 +640,7 @@ SlashCmdList.SHOWWEAPONSTHATNEEDPOISON = function(msg)
             layout() if optionsRefresh then optionsRefresh() end
             say("gap " .. db.linkGap)
         else
-            say("usage: /swp gap 0-10")
+            say("usage: /mhmmswp gap 0-10")
         end
     elseif cmd == "options" or cmd == "config" then
         openOptions()
@@ -660,6 +660,6 @@ SlashCmdList.SHOWWEAPONSTHATNEEDPOISON = function(msg)
         db.onlyRogue = not db.onlyRogue update()
         say(db.onlyRogue and "only active on Rogues." or "active on all classes (for testing).")
     else
-        say("/swp options | unlock | lock | scale <0-200> | link | side <x> | gap <0-10> | reset | test | status | all")
+        say("/mhmmswp options | unlock | lock | scale <0-200> | link | side <x> | gap <0-10> | reset | test | status | all")
     end
 end
