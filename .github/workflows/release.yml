@@ -26,14 +26,14 @@ jobs:
 
       - name: Check .toc version matches tag
         run: |
-          toc_version=$(grep -m1 '^## Version:' ShowWeaponsThatNeedPoison/ShowWeaponsThatNeedPoison.toc | sed 's/^## Version:[[:space:]]*//' | tr -d '\r')
+          toc_version=$(grep -m1 '^## Version:' MhmmPoisonReminder/MhmmPoisonReminder.toc | sed 's/^## Version:[[:space:]]*//' | tr -d '\r')
           if [ "v$toc_version" != "$TAG" ]; then
             echo "::error::TOC version 'v$toc_version' does not match tag '$TAG'"
             exit 1
           fi
 
       - name: Build addon zip
-        run: zip -r ShowWeaponsThatNeedPoison.zip ShowWeaponsThatNeedPoison
+        run: zip -r MhmmPoisonReminder.zip MhmmPoisonReminder
 
       - name: Create GitHub release
-        run: gh release create "$TAG" ShowWeaponsThatNeedPoison.zip --title "$TAG" --generate-notes --verify-tag
+        run: gh release create "$TAG" MhmmPoisonReminder.zip --title "$TAG" --generate-notes --verify-tag
