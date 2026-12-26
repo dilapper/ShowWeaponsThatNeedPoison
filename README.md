@@ -1,3 +1,5 @@
+<img src="icon.png" alt="Mhmm Poison Reminder icon" width="128">
+
 # Mhmm Poison Reminder
 
 For Rogues who forget to reapply poisons.
