@@ -101,10 +101,17 @@ local function createIcon(key, label)
     -- All mouse handling lives on a secure button laid over the icon. It has
     -- to be secure because the game only lets secure code pick a weapon while
     -- you are choosing a target for a poison (calling PickupInventoryItem
-    -- from addon code is blocked). It is a child of the icon, so showing and
-    -- hiding the icon in combat still works.
-    local hit = CreateFrame("Button", "ShowWeaponsThatNeedPoison" .. key .. "Hit", f, "SecureActionButtonTemplate")
-    hit:SetAllPoints(f)
+    -- from addon code is blocked).
+    --
+    -- Protected frames drag their parent and anchor target into the same
+    -- combat restrictions, which would stop us hiding the icon in combat. So
+    -- the button is NOT a child of the icon and is NOT anchored to it: it
+    -- hangs off UIParent and syncHit() copies the icon's position, size and
+    -- visibility onto it whenever we're out of combat.
+    local hit = CreateFrame("Button", "ShowWeaponsThatNeedPoison" .. key .. "Hit", UIParent, "SecureActionButtonTemplate")
+    hit:SetFrameStrata("MEDIUM")
+    hit:SetFrameLevel(f:GetFrameLevel() + 5)
+    hit:Hide()
     hit:EnableMouse(true)
     hit:RegisterForClicks("LeftButtonUp")
     hit:SetAttribute("useOnKeyDown", false)
@@ -130,10 +137,12 @@ local function createIcon(key, label)
         local point, _, relPoint, x, y = target:GetPoint(1)
         db.points[target.key] = { point, relPoint, x, y }
         f.dragTarget = nil
+        for _, icon in pairs(icons) do icon.syncHit(icon) end
     end)
 
     -- Weapon tooltip on hover.
     hit:SetScript("OnEnter", function(self)
+        if not f:IsShown() then return end -- stale button over a hidden icon (combat)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         if GameTooltip:SetInventoryItem("player", SLOTS[f.key]) then
             if SpellIsTargeting() then
@@ -164,7 +173,32 @@ local function createIcon(key, label)
         if not InCombatLockdown() then self:SetAttribute("type1", nil) end
     end)
 
+    -- Copies the icon's position, scale and visibility onto its click button.
+    -- Out of combat only (protected frames can't be changed in combat); it is
+    -- re-run after combat ends, and cached so it only touches the button when
+    -- something changed.
+    function f.syncHit(self)
+        if InCombatLockdown() then return end
+        local show = self:IsShown()
+        if show then
+            local x, y = self:GetCenter()
+            local scale = self:GetScale()
+            if x and (hit.sx ~= x or hit.sy ~= y or hit.sscale ~= scale) then
+                hit.sx, hit.sy, hit.sscale = x, y, scale
+                hit:SetScale(scale)
+                hit:SetSize(BASE_SIZE, BASE_SIZE)
+                hit:ClearAllPoints()
+                hit:SetPoint("CENTER", UIParent, "BOTTOMLEFT", x, y)
+            end
+        end
+        if hit:IsShown() ~= show then hit:SetShown(show) end
+    end
+
     return f
+end
+
+local function syncAllHits()
+    for _, f in pairs(icons) do f:syncHit() end
 end
 
 local function setGlow(f, on)
@@ -223,6 +257,7 @@ local function layout()
     end
     positionLockButton()
     if lockButton then lockButton:SetShown(not db.locked) end
+    syncAllHits()
 end
 
 -- Changes scale while keeping each icon's centre where it is on screen.
@@ -270,9 +305,11 @@ local function update()
     if db.onlyRogue and select(2, UnitClass("player")) ~= "ROGUE" then
         for _, f in pairs(icons) do f:Hide() end
         if lockButton then lockButton:Hide() end
+        syncAllHits()
         return
     end
 
+    local targeting = SpellIsTargeting()
     local poisonsKnown = knowsPoisons()
     local hasMH, mhExp, _, _, hasOH, ohExp = GetWeaponEnchantInfo()
     local info = {
@@ -315,7 +352,19 @@ local function update()
             f:Hide()
             setGlow(f, false)
         end
+
+        -- While the game is waiting for a weapon to be picked for a poison,
+        -- tint the glow blue, like the highlight on the character sheet's
+        -- weapon slots, so it is clear the icon can be clicked.
+        if targeting then
+            f.glow:SetVertexColor(0.3, 0.6, 1)
+            f.shine:SetColorTexture(0.3, 0.6, 1, 0.3)
+        else
+            f.glow:SetVertexColor(0.4, 1, 0.2)
+            f.shine:SetColorTexture(0.5, 1, 0.3, 0.3)
+        end
     end
+    syncAllHits()
 end
 
 ---------------------------------------------------------------------------
@@ -529,6 +578,8 @@ frame:SetScript("OnEvent", function(self, event, arg1)
         self:RegisterEvent("UNIT_INVENTORY_CHANGED")
         self:RegisterEvent("PLAYER_EQUIPMENT_CHANGED")
         self:RegisterEvent("SPELLS_CHANGED") -- learning Poisons
+        self:RegisterEvent("PLAYER_REGEN_ENABLED") -- leave combat: resync click buttons
+        self:RegisterEvent("CURRENT_SPELL_CAST_CHANGED") -- poison targeting starts/stops
         -- Enchant expiry fires no event, so poll.
         C_Timer.NewTicker(0.5, update)
     end
