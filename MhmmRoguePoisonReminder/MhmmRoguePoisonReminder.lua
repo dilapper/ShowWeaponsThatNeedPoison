@@ -1,4 +1,4 @@
--- MhmmPoisonReminder: shows your main-hand / off-hand weapon icons;
+-- MhmmRoguePoisonReminder: shows your main-hand / off-hand weapon icons;
 -- whichever has no poison (temporary weapon enchant) applied glows until you
 -- reapply.
 
@@ -45,7 +45,7 @@ local function copyDefaults(src, dst)
     end
 end
 
-local function say(msg) print("|cff33ff99Mhmm Poison Reminder:|r " .. msg) end
+local function say(msg) print("|cff33ff99Mhmm Rogue Poison Reminder:|r " .. msg) end
 
 ---------------------------------------------------------------------------
 -- Icon frames
@@ -62,7 +62,7 @@ local function pulseAnim(region, lowAlpha)
 end
 
 local function createIcon(key, label)
-    local f = CreateFrame("Frame", "MhmmPoisonReminder" .. key, UIParent)
+    local f = CreateFrame("Frame", "MhmmRoguePoisonReminder" .. key, UIParent)
     f.key = key
     f:SetFrameStrata("MEDIUM")
     f:SetClampedToScreen(true)
@@ -109,7 +109,7 @@ local function createIcon(key, label)
     -- the button is NOT a child of the icon and is NOT anchored to it: it
     -- hangs off UIParent and syncHit() copies the icon's position, size and
     -- visibility onto it whenever we're out of combat.
-    local hit = CreateFrame("Button", "MhmmPoisonReminder" .. key .. "Hit", UIParent, "SecureActionButtonTemplate")
+    local hit = CreateFrame("Button", "MhmmRoguePoisonReminder" .. key .. "Hit", UIParent, "SecureActionButtonTemplate")
     hit:SetFrameStrata("MEDIUM")
     hit:SetFrameLevel(f:GetFrameLevel() + 5)
     hit:Hide()
@@ -384,14 +384,14 @@ end
 ---------------------------------------------------------------------------
 
 local function createLockButton()
-    local b = CreateFrame("Button", "MhmmPoisonReminderLockButton", UIParent, "UIPanelButtonTemplate")
+    local b = CreateFrame("Button", "MhmmRoguePoisonReminderLockButton", UIParent, "UIPanelButtonTemplate")
     b:SetSize(120, 24)
     b:SetText("Lock position")
     b:SetPoint("TOP", icons.MH, "BOTTOM", 40, -20)
     b:SetScript("OnClick", function()
         db.locked = true
         layout() update()
-        say("locked. Use /mhmmswp unlock to move again.")
+        say("locked. Use /mhmmpoison unlock to move again.")
     end)
     return b
 end
@@ -400,7 +400,7 @@ end
 -- Options panel (Esc > Options > AddOns)
 ---------------------------------------------------------------------------
 
-local PANEL_NAME = "Mhmm Poison Reminder"
+local PANEL_NAME = "Mhmm Rogue Poison Reminder"
 local optionsCategory
 
 function optionsRefresh() end -- replaced once the panel exists
@@ -421,7 +421,7 @@ function createOptionsPanel()
         frame:SetPoint("TOPLEFT", panel, "TOPLEFT", x, y)
     end
 
-    local slider = CreateFrame("Slider", "MhmmPoisonReminderScaleSlider", panel, "OptionsSliderTemplate")
+    local slider = CreateFrame("Slider", "MhmmRoguePoisonReminderScaleSlider", panel, "OptionsSliderTemplate")
     place(slider, 20, -110)
     slider:SetWidth(260)
     slider:SetMinMaxValues(0, 200)
@@ -439,7 +439,7 @@ function createOptionsPanel()
     end)
 
     -- Link the two icons: off hand attaches to the main hand on one side.
-    local link = CreateFrame("CheckButton", "MhmmPoisonReminderLinkCheck", panel, "UICheckButtonTemplate")
+    local link = CreateFrame("CheckButton", "MhmmRoguePoisonReminderLinkCheck", panel, "UICheckButtonTemplate")
     place(link, 16, -200)
     _G[link:GetName() .. "Text"]:SetText("Link the two icons together")
 
@@ -454,7 +454,7 @@ function createOptionsPanel()
         -- Radio button: a CheckButton skinned with Blizzard's radio texture
         -- (unchecked / checked / highlight laid out side by side). Only one
         -- side is ever selected; refreshLinkWidgets enforces that.
-        local b = CreateFrame("CheckButton", "MhmmPoisonReminderSide" .. s[1], panel)
+        local b = CreateFrame("CheckButton", "MhmmRoguePoisonReminderSide" .. s[1], panel)
         b:SetSize(16, 16)
         place(b, 44 + (i - 1) * 80, -258)
         b:SetNormalTexture("Interface\\Buttons\\UI-RadioButton")
@@ -475,7 +475,7 @@ function createOptionsPanel()
         sideButtons[i] = b
     end
 
-    local gap = CreateFrame("Slider", "MhmmPoisonReminderGapSlider", panel, "OptionsSliderTemplate")
+    local gap = CreateFrame("Slider", "MhmmRoguePoisonReminderGapSlider", panel, "OptionsSliderTemplate")
     place(gap, 44, -325)
     gap:SetWidth(200)
     gap:SetMinMaxValues(0, 10)
@@ -510,7 +510,7 @@ function createOptionsPanel()
         refreshLinkWidgets()
     end)
 
-    local lock = CreateFrame("CheckButton", "MhmmPoisonReminderLockCheck", panel, "UICheckButtonTemplate")
+    local lock = CreateFrame("CheckButton", "MhmmRoguePoisonReminderLockCheck", panel, "UICheckButtonTemplate")
     place(lock, 16, -48)
     _G[lock:GetName() .. "Text"]:SetText("Lock icon positions")
     lock:SetScript("OnClick", function(self)
@@ -589,8 +589,8 @@ frame:RegisterEvent("ADDON_LOADED")
 frame:SetScript("OnEvent", function(self, event, arg1)
     if event == "ADDON_LOADED" then
         if arg1 ~= ADDON then return end
-        MhmmPoisonReminderDB = MhmmPoisonReminderDB or {}
-        db = MhmmPoisonReminderDB
+        MhmmRoguePoisonReminderDB = MhmmRoguePoisonReminderDB or {}
+        db = MhmmRoguePoisonReminderDB
         local version = db.layoutVersion or 1
         -- v1.0.0 defaults overlapped the two icons; reset saved positions once.
         if version < 2 then db.points = nil end
@@ -619,9 +619,8 @@ frame:SetScript("OnEvent", function(self, event, arg1)
     update()
 end)
 
-SLASH_MHMMPOISONREMINDER1 = "/mhmmswp"
-SLASH_MHMMPOISONREMINDER2 = "/mhmmpoison"
-SlashCmdList.MHMMPOISONREMINDER = function(msg)
+SLASH_MHMMROGUEPOISONREMINDER1 = "/mhmmpoison"
+SlashCmdList.MHMMROGUEPOISONREMINDER = function(msg)
     if not db then return end
     local cmd, arg = msg:match("^(%S*)%s*(.-)$")
     cmd = cmd:lower()
@@ -636,7 +635,7 @@ SlashCmdList.MHMMPOISONREMINDER = function(msg)
             if optionsRefresh then optionsRefresh() end
             say("scale " .. db.scale .. "%")
         else
-            say("usage: /mhmmswp scale 0-200 (100 = default)")
+            say("usage: /mhmmpoison scale 0-200 (100 = default)")
         end
     elseif cmd == "link" then
         local v = arg:lower()
@@ -652,7 +651,7 @@ SlashCmdList.MHMMPOISONREMINDER = function(msg)
             layout() if optionsRefresh then optionsRefresh() end
             say("off hand sits on the main hand's " .. side:lower() .. ".")
         else
-            say("usage: /mhmmswp side top|left|bottom|right")
+            say("usage: /mhmmpoison side top|left|bottom|right")
         end
     elseif cmd == "gap" then
         local n = tonumber(arg)
@@ -661,7 +660,7 @@ SlashCmdList.MHMMPOISONREMINDER = function(msg)
             layout() if optionsRefresh then optionsRefresh() end
             say("gap " .. db.linkGap)
         else
-            say("usage: /mhmmswp gap 0-10")
+            say("usage: /mhmmpoison gap 0-10")
         end
     elseif cmd == "options" or cmd == "config" then
         openOptions()
@@ -681,6 +680,6 @@ SlashCmdList.MHMMPOISONREMINDER = function(msg)
         db.onlyRogue = not db.onlyRogue applyActive()
         say(db.onlyRogue and "only active on Rogues." or "active on all classes (for testing).")
     else
-        say("/mhmmswp options | unlock | lock | scale <0-200> | link | side <x> | gap <0-10> | reset | test | status | all")
+        say("/mhmmpoison options | unlock | lock | scale <0-200> | link | side <x> | gap <0-10> | reset | test | status | all")
     end
 end
