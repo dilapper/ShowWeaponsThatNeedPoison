@@ -36,4 +36,32 @@ jobs:
         run: zip -r MhmmPoisonReminder.zip MhmmPoisonReminder
 
       - name: Create GitHub release
-        run: gh release create "$TAG" MhmmPoisonReminder.zip --title "$TAG" --generate-notes --verify-tag
+        run: |
+          gh release view "$TAG" >/dev/null 2>&1 ||
+            gh release create "$TAG" MhmmPoisonReminder.zip --title "$TAG" --generate-notes --verify-tag
+
+      - name: Upload to CurseForge
+        env:
+          CF_API_KEY: ${{ secrets.CF_API_KEY }}
+          CF_PROJECT_ID: "1904682"
+        run: |
+          set -euo pipefail
+          toc=MhmmPoisonReminder/MhmmPoisonReminder.toc
+          field() { grep -m1 "^## $1:" "$toc" | sed "s/^## $1:[[:space:]]*//" | tr -d '\r'; }
+
+          # Interface 16001 is game version 1.60.1
+          interface=$(field Interface)
+          game_version="$((interface / 10000)).$((interface / 100 % 100)).$((interface % 100))"
+          versions=$(curl -sS --fail-with-body -H "X-Api-Token: $CF_API_KEY" https://wow.curseforge.com/api/game/versions)
+          ids=$(echo "$versions" | jq -c --arg name "$game_version" '[.[] | select(.name == $name) | .id]')
+          if [ "$ids" = "[]" ]; then
+            echo "::error::CurseForge has no game version '$game_version'"
+            exit 1
+          fi
+
+          title=$(field Title)
+          metadata=$(jq -n --arg name "$title $TAG" --argjson ids "$ids" \
+            '{displayName: $name, changelog: ($name + "."), changelogType: "text", gameVersions: $ids, releaseType: "release"}')
+          curl -sS --fail-with-body -H "X-Api-Token: $CF_API_KEY" \
+            --form-string "metadata=$metadata" -F "file=@MhmmPoisonReminder.zip" \
+            "https://wow.curseforge.com/api/projects/$CF_PROJECT_ID/upload-file"
