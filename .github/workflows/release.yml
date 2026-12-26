@@ -26,19 +26,19 @@ jobs:
 
       - name: Check .toc version matches tag
         run: |
-          toc_version=$(grep -m1 '^## Version:' MhmmPoisonReminder/MhmmPoisonReminder.toc | sed 's/^## Version:[[:space:]]*//' | tr -d '\r')
+          toc_version=$(grep -m1 '^## Version:' MhmmRoguePoisonReminder/MhmmRoguePoisonReminder.toc | sed 's/^## Version:[[:space:]]*//' | tr -d '\r')
           if [ "v$toc_version" != "$TAG" ]; then
             echo "::error::TOC version 'v$toc_version' does not match tag '$TAG'"
             exit 1
           fi
 
       - name: Build addon zip
-        run: zip -r MhmmPoisonReminder.zip MhmmPoisonReminder
+        run: zip -r MhmmRoguePoisonReminder.zip MhmmRoguePoisonReminder
 
       - name: Create GitHub release
         run: |
           gh release view "$TAG" >/dev/null 2>&1 ||
-            gh release create "$TAG" MhmmPoisonReminder.zip --title "$TAG" --generate-notes --verify-tag
+            gh release create "$TAG" MhmmRoguePoisonReminder.zip --title "$TAG" --generate-notes --verify-tag
 
       - name: Upload to CurseForge
         env:
@@ -46,7 +46,7 @@ jobs:
           CF_PROJECT_ID: "1904682"
         run: |
           set -euo pipefail
-          toc=MhmmPoisonReminder/MhmmPoisonReminder.toc
+          toc=MhmmRoguePoisonReminder/MhmmRoguePoisonReminder.toc
           field() { grep -m1 "^## $1:" "$toc" | sed "s/^## $1:[[:space:]]*//" | tr -d '\r'; }
 
           # Interface 16001 is game version 1.60.1
@@ -63,5 +63,5 @@ jobs:
           metadata=$(jq -n --arg name "$title $TAG" --argjson ids "$ids" \
             '{displayName: $name, changelog: ($name + "."), changelogType: "text", gameVersions: $ids, releaseType: "release"}')
           curl -sS --fail-with-body -H "X-Api-Token: $CF_API_KEY" \
-            --form-string "metadata=$metadata" -F "file=@MhmmPoisonReminder.zip" \
+            --form-string "metadata=$metadata" -F "file=@MhmmRoguePoisonReminder.zip" \
             "https://wow.curseforge.com/api/projects/$CF_PROJECT_ID/upload-file"

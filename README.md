@@ -1,6 +1,6 @@
-<img src="icon.png" alt="Mhmm Poison Reminder icon" width="128">
+<img src="icon.png" alt="Mhmm Rogue Poison Reminder icon" width="128">
 
-# Mhmm Poison Reminder
+# Mhmm Rogue Poison Reminder
 
 For Rogues who forget to reapply poisons.
 
@@ -14,11 +14,11 @@ Hover an icon to see the tooltip of the weapon in that slot. To apply a poison w
 
 ## Install
 
-Copy the `MhmmPoisonReminder` folder into your `Interface/AddOns` directory.
+Copy the `MhmmRoguePoisonReminder` folder into your `Interface/AddOns` directory.
 
 ## Options
 
-Open the options panel from Esc > Options > AddOns > Mhmm Poison Reminder, or with `/mhmmswp options`. You can set the icon scale from 0% to 200% (100% is the default, and 0% makes the icons effectively invisible), lock or unlock their positions, and reset everything. Changing the scale keeps the icons centred where they are.
+Open the options panel from Esc > Options > AddOns > Mhmm Rogue Poison Reminder, or with `/mhmmpoison options`. You can set the icon scale from 0% to 200% (100% is the default, and 0% makes the icons effectively invisible), lock or unlock their positions, and reset everything. Changing the scale keeps the icons centred where they are.
 
 ### Linking the icons
 
@@ -30,18 +30,17 @@ The icons start unlocked. Drag each one where you want it, then click **Lock pos
 
 | Command | Effect |
 | --- | --- |
-| `/mhmmswp unlock` | Unlock the icons so they can be dragged |
-| `/mhmmswp lock` | Lock them in place |
-| `/mhmmswp options` | Open the options panel |
-| `/mhmmswp scale <0-200>` | Set icon scale in percent (100 = default) |
-| `/mhmmswp link [on\|off]` | Link or unlink the two icons (no argument toggles) |
-| `/mhmmswp side top\|left\|bottom\|right` | Side of the main hand the off hand attaches to |
-| `/mhmmswp gap <0-10>` | Gap between linked icons |
-| `/mhmmswp reset` | Reset positions |
-| `/mhmmswp test` | Force both icons visible and glowing (until reload) |
-| `/mhmmswp status` | Print what the addon sees (for bug reports) |
-| `/mhmmswp all` | Toggle between Rogue-only and all classes (for testing) |
+| `/mhmmpoison unlock` | Unlock the icons so they can be dragged |
+| `/mhmmpoison lock` | Lock them in place |
+| `/mhmmpoison options` | Open the options panel |
+| `/mhmmpoison scale <0-200>` | Set icon scale in percent (100 = default) |
+| `/mhmmpoison link [on\|off]` | Link or unlink the two icons (no argument toggles) |
+| `/mhmmpoison side top\|left\|bottom\|right` | Side of the main hand the off hand attaches to |
+| `/mhmmpoison gap <0-10>` | Gap between linked icons |
+| `/mhmmpoison reset` | Reset positions |
+| `/mhmmpoison test` | Force both icons visible and glowing (until reload) |
+| `/mhmmpoison status` | Print what the addon sees (for bug reports) |
+| `/mhmmpoison all` | Toggle between Rogue-only and all classes (for testing) |
 
-`/mhmmpoison` also works as an alias.
 
 A WoW Forever Addon created by and for the Mhmm Guild, developed using AI. These Addons are simple, lightweight and QOL.
