@@ -26,6 +26,10 @@ local DEFAULTS = {
 -- equipped weapons or poisons. Handy for testing on a low-level character.
 local testMode = false
 
+-- Cursor shown over our icons during poison targeting. Session-only override:
+-- /swp cursor <name or texture path>, or /swp cursor off.
+local cursorName = "Interface\\Cursor\\Cast"
+
 local GetItemInfoInstant = (C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant
 
 local db
@@ -160,6 +164,18 @@ local function createIcon(key, label)
         f.hovered = false
         applyTint(f)
         GameTooltip:Hide()
+        if cursorName then SetCursor(nil) end -- back to the game's own cursor
+    end)
+
+    -- While picking a poison target, give the mouse cursor the "valid target"
+    -- look over this icon (the game does this itself over the character
+    -- sheet's weapon slots, but not over addon frames). Only ever applied
+    -- while hovering one of our icons. Re-applied every frame because the
+    -- game resets the cursor.
+    hit:SetScript("OnUpdate", function()
+        if cursorName and f.hovered and SpellIsTargeting() then
+            SetCursor(cursorName)
+        end
     end)
 
     -- Apply a poison: after right-clicking a poison the game waits for a
@@ -220,14 +236,13 @@ local function setGlow(f, on)
     end
 end
 
--- The glow is green normally. While the game is waiting for a weapon to be
--- picked for a poison, it turns blue only under the mouse, like the character
--- sheet's weapon slots do for a valid target. That way nothing else looks
--- targetable.
+-- The glow is green normally (this weapon needs a poison). While the game is
+-- waiting for a weapon to be picked for a poison and the mouse is over the
+-- icon, it turns yellow (click to apply here).
 function applyTint(f)
     if f.hovered and SpellIsTargeting() then
-        f.glow:SetVertexColor(0.3, 0.6, 1)
-        f.shine:SetColorTexture(0.3, 0.6, 1, 0.3)
+        f.glow:SetVertexColor(1, 0.85, 0.2)
+        f.shine:SetColorTexture(1, 0.85, 0.2, 0.3)
     else
         f.glow:SetVertexColor(0.4, 1, 0.2)
         f.shine:SetColorTexture(0.5, 1, 0.3, 0.3)
@@ -651,6 +666,19 @@ SlashCmdList.SHOWWEAPONSTHATNEEDPOISON = function(msg)
     elseif cmd == "test" then
         testMode = not testMode update()
         say(testMode and "test mode ON - both icons forced visible (resets on reload)." or "test mode off.")
+    elseif cmd == "cursor" then
+        -- Session-only: lets the cursor shown over our icons be tried out
+        -- without editing the addon. An invalid name shows a black square.
+        if arg == "" then
+            say("cursor over icons: " .. tostring(cursorName) .. " (usage: /swp cursor <name or texture path> | off)")
+        elseif arg:lower() == "off" then
+            cursorName = nil
+            SetCursor(nil)
+            say("cursor override off.")
+        else
+            cursorName = arg
+            say("cursor over icons set to " .. arg .. " (until reload).")
+        end
     elseif cmd == "status" then
         local mh, mhExp, _, _, oh, ohExp = GetWeaponEnchantInfo()
         say(("class=%s poisonsKnown=%s locked=%s MH tex=%s OH tex=%s"):format(select(2, UnitClass("player")),
@@ -661,6 +689,6 @@ SlashCmdList.SHOWWEAPONSTHATNEEDPOISON = function(msg)
         db.onlyRogue = not db.onlyRogue update()
         say(db.onlyRogue and "only active on Rogues." or "active on all classes (for testing).")
     else
-        say("/swp options | unlock | lock | scale <0-200> | link | side <x> | gap <0-10> | reset | test | status | all")
+        say("/swp options | unlock | lock | scale <0-200> | link | side <x> | gap <0-10> | reset | test | cursor | status | all")
     end
 end

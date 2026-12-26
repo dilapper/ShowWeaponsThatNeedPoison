@@ -8,7 +8,7 @@ While the icons are unlocked, dimmed placeholders are always visible so you can 
 
 ## Tooltip and applying poisons
 
-Hover an icon to see the tooltip of the weapon in that slot. To apply a poison without opening your character sheet, right-click the poison in your bags as usual, then left-click the icon of the weapon you want it on. An icon turns blue when you hover it while the game is waiting for you to pick a weapon. Clicking an icon does nothing unless the game is waiting for you to pick a weapon, and applying this way only works out of combat.
+Hover an icon to see the tooltip of the weapon in that slot. To apply a poison without opening your character sheet, right-click the poison in your bags as usual, then left-click the icon of the weapon you want it on. While the game is waiting for you to pick a weapon, hovering an icon turns its glow yellow and gives the mouse cursor the "valid target" look. Clicking an icon does nothing unless the game is waiting for you to pick a weapon, and applying this way only works out of combat.
 
 ## Install
 
@@ -37,6 +37,7 @@ The icons start unlocked. Drag each one where you want it, then click **Lock pos
 | `/swp gap <0-10>` | Gap between linked icons |
 | `/swp reset` | Reset positions |
 | `/swp test` | Force both icons visible and glowing (until reload) |
+| `/swp cursor <name\|path\|off>` | Try a different cursor over the icons while picking a poison target (until reload) |
 | `/swp status` | Print what the addon sees (for bug reports) |
 | `/swp all` | Toggle between Rogue-only and all classes (for testing) |
 
