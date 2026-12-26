@@ -46,6 +46,14 @@ local function refreshCursor()
         end
     end
 end
+
+-- The game resets the cursor at points we can't see, so re-apply it at
+-- several places in each frame's update (each frame's OnUpdate handlers run
+-- in a fixed order), which leaves fewer gaps where the default cursor shows.
+-- All of these return immediately unless an icon is hovered during targeting.
+for _, owner in ipairs({ UIParent, WorldFrame }) do
+    pcall(owner.HookScript, owner, "OnUpdate", refreshCursor)
+end
 local lockButton
 local optionsRefresh, createOptionsPanel, openOptions -- defined in the options section
 local applyTint -- defined after setGlow
