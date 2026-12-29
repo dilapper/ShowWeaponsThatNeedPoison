@@ -98,6 +98,21 @@ local function addBorder(frame, above)
     setBorderQuality(frame, nil)
 end
 
+-- The game shows "Equipped" comparison tooltips beside a weapon tooltip. They
+-- are just noise for the weapon icons, so hide them while one is hovered.
+local function hideCompareTooltips()
+    if ShoppingTooltip1 then ShoppingTooltip1:Hide() end
+    if ShoppingTooltip2 then ShoppingTooltip2:Hide() end
+end
+
+if GameTooltip_ShowCompareItem then
+    hooksecurefunc("GameTooltip_ShowCompareItem", function()
+        for _, icon in pairs(icons) do
+            if GameTooltip:IsOwned(icon.hit) then hideCompareTooltips() return end
+        end
+    end)
+end
+
 local function createIcon(key, label)
     local f = CreateFrame("Frame", "MhmmRoguePoisonReminder" .. key, UIParent)
     f.key = key
@@ -227,6 +242,11 @@ local function createIcon(key, label)
         GameTooltip:Hide()
     end)
 
+    -- Backstop for clients that show the comparison tooltips another way.
+    hit:SetScript("OnUpdate", function()
+        if f.hovered then hideCompareTooltips() end
+    end)
+
     -- Apply a poison: after right-clicking a poison the game waits for a
     -- weapon to be picked, and "/use <slot>" picks it. The click only does
     -- something while the game is waiting for that choice; otherwise it would
@@ -317,9 +337,10 @@ local MAX_FLY = 8
 -- Unit direction (x, y) for each side the pop-out can open towards.
 local FLY_DIR = { TOP = { 0, 1 }, BOTTOM = { 0, -1 }, LEFT = { -1, 0 }, RIGHT = { 1, 0 } }
 
--- Rotation (radians) of the arrow so it points along each direction.
--- The "bag-arrow" atlas points right at 0, like Blizzard's buff frame arrow.
-local FLY_ROT = { RIGHT = 0, TOP = math.pi / 2, LEFT = math.pi, BOTTOM = 3 * math.pi / 2 }
+-- Rotation (radians) of the arrow so it points the way the pop-out opens, i.e.
+-- from the weapon towards the poisons. The "bag-arrow" atlas points LEFT at 0 and
+-- UP at 3*pi/2 (Blizzard's bag bar toggle uses the same values).
+local FLY_ROT = { LEFT = 0, BOTTOM = math.pi / 2, RIGHT = math.pi, TOP = 3 * math.pi / 2 }
 
 -- The anchor point on the opposite side, for attaching a button to the one before it.
 local OPPOSITE = { TOP = "BOTTOM", BOTTOM = "TOP", LEFT = "RIGHT", RIGHT = "LEFT" }
