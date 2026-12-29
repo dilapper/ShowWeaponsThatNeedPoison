@@ -15,6 +15,11 @@ local DEFAULTS = {
     linked = false,
     linkSide = "RIGHT",
     linkGap = 2,
+    -- Direction the poison pop-out opens from an icon (TOP/BOTTOM/LEFT/RIGHT).
+    flyoutSide = "TOP",
+    -- Tint the weapon icons' borders by item rarity; off gives them the plain
+    -- border the poisons have.
+    showRarity = true,
     layoutVersion = 3,
     points = {
         MH = { "CENTER", "CENTER", -40, -150 },
@@ -33,6 +38,7 @@ local icons = {}
 local lockButton
 local optionsRefresh, createOptionsPanel, openOptions -- defined in the options section
 local applyTint -- defined after setGlow
+local showFlyout, hideFlyout -- defined in the poison pop-out section
 
 local function copyDefaults(src, dst)
     for k, v in pairs(src) do
@@ -61,6 +67,37 @@ local function pulseAnim(region, lowAlpha)
     return ag
 end
 
+-- The border frame draws its visible ring a little inside the frame's edge, so
+-- the icon art is inset by this much to stay inside the ring.
+local ICON_INSET = 2
+-- Item quality whose border colour the poisons have: Common (white). Weapons use
+-- it too when "show weapon rarity" is off.
+local PLAIN_QUALITY = 1
+
+-- Blizzard's standard item-slot border (the frame seen on equipment and bag
+-- slots), sized to the frame and tinted with the item's rarity colour.
+local function setBorderQuality(frame, quality)
+    local r, g, b = 1, 1, 1
+    local color = quality and ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[quality]
+    if color then r, g, b = color.r, color.g, color.b end
+    frame.border:SetVertexColor(r, g, b)
+end
+
+-- With above = true the border lives on its own child frame so it draws over
+-- the glow's child frame (child frames draw over their parent's textures).
+local function addBorder(frame, above)
+    local host = frame
+    if above then
+        host = CreateFrame("Frame", nil, frame)
+        host:SetAllPoints(frame)
+        host:SetFrameLevel(frame:GetFrameLevel() + 3)
+    end
+    frame.border = host:CreateTexture(nil, "OVERLAY", nil, 6)
+    frame.border:SetAllPoints(frame)
+    frame.border:SetTexture("Interface\\Common\\WhiteIconFrame")
+    setBorderQuality(frame, nil)
+end
+
 local function createIcon(key, label)
     local f = CreateFrame("Frame", "MhmmRoguePoisonReminder" .. key, UIParent)
     f.key = key
@@ -69,11 +106,19 @@ local function createIcon(key, label)
     f:SetMovable(true)
 
     f.icon = f:CreateTexture(nil, "ARTWORK")
-    f.icon:SetAllPoints()
     f.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+    addBorder(f, true)
 
     -- Glow: pulsing additive border around the icon.
-    f.glow = f:CreateTexture(nil, "OVERLAY")
+    -- The glow texture is bigger than the icon (and lopsided), so it sits on a
+    -- frame nested inside a clipping frame the size of the icon: the glow shows
+    -- only within the icon's bounds, never outside the border.
+    f.glowClip = CreateFrame("Frame", nil, f)
+    f.glowClip:SetAllPoints(f)
+    if f.glowClip.SetClipsChildren then f.glowClip:SetClipsChildren(true) end
+    local glowHost = CreateFrame("Frame", nil, f.glowClip)
+    glowHost:SetAllPoints(f.glowClip)
+    f.glow = glowHost:CreateTexture(nil, "OVERLAY")
     f.glow:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
     f.glow:SetBlendMode("ADD")
     f.glow:SetPoint("CENTER")
@@ -88,6 +133,24 @@ local function createIcon(key, label)
     f.shine:SetBlendMode("ADD")
     f.shine:Hide()
     f.shineAnim = pulseAnim(f.shine, 0.1)
+
+    -- Trim the green glow and shine to the border's rounded outer shape. The
+    -- clip above is square, which would leave green in the rounded corners and
+    -- 1px past the ring. Blizzard's item slots use the same icon mask.
+    if f.CreateMaskTexture and f.glow.AddMaskTexture then
+        local function maskFor(host, region)
+            local mask = host:CreateMaskTexture()
+            mask:SetTexture("Interface\\Common\\common-iconmask", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+            mask:SetPoint("TOPLEFT", f, "TOPLEFT", 1, -1)
+            mask:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -1, 1)
+            region:AddMaskTexture(mask)
+        end
+        maskFor(glowHost, f.glow)
+        maskFor(f, f.shine)
+    end
+
+    f.icon:SetPoint("TOPLEFT", ICON_INSET, -ICON_INSET)
+    f.icon:SetPoint("BOTTOMRIGHT", -ICON_INSET, ICON_INSET)
 
     -- Remaining time of the current poison.
     f.time = f:CreateFontString(nil, "OVERLAY", "NumberFontNormal")
@@ -146,7 +209,9 @@ local function createIcon(key, label)
         if not f:IsShown() then return end -- stale button over a hidden icon (combat)
         f.hovered = true
         applyTint(f)
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        showFlyout(f)
+        -- Keep the weapon tooltip clear of a pop-out opening to the right.
+        GameTooltip:SetOwner(self, db.flyoutSide == "RIGHT" and "ANCHOR_LEFT" or "ANCHOR_RIGHT")
         if GameTooltip:SetInventoryItem("player", SLOTS[f.key]) then
             if SpellIsTargeting() then
                 GameTooltip:AddLine("Click to apply to this weapon", 0.4, 1, 0.2)
@@ -224,13 +289,233 @@ end
 -- waiting for a weapon to be picked for a poison and the mouse is over the
 -- icon, it turns yellow (click to apply here).
 function applyTint(f)
-    if f.hovered and SpellIsTargeting() then
+    if (f.hovered and SpellIsTargeting()) or f.flyHover then
         f.glow:SetVertexColor(1, 0.85, 0.2)
         f.shine:SetColorTexture(1, 0.85, 0.2, 0.3)
     else
         f.glow:SetVertexColor(0.4, 1, 0.2)
         f.shine:SetColorTexture(0.5, 1, 0.3, 0.3)
     end
+end
+
+---------------------------------------------------------------------------
+-- Poison pop-out
+---------------------------------------------------------------------------
+-- Hovering an icon (when no poison has been picked yet) opens a pop-out of the
+-- poisons in your bags. Clicking one applies it to that weapon.
+--
+-- The buttons are secure (only secure code can pick a weapon for a poison), so
+-- like the click buttons on the icons they are neither children of nor
+-- anchored to the icons, and they can only be shown, hidden or changed out of
+-- combat. In combat the pop-out simply doesn't open.
+
+local FLY_SIZE = BASE_SIZE -- same size as the icons (both follow the icon scale)
+local FLY_PAD = 2 -- space between buttons
+local FLY_GAP = 18 -- space between the icon and the first button; holds the arrow
+local MAX_FLY = 8
+
+-- Unit direction (x, y) for each side the pop-out can open towards.
+local FLY_DIR = { TOP = { 0, 1 }, BOTTOM = { 0, -1 }, LEFT = { -1, 0 }, RIGHT = { 1, 0 } }
+
+-- Rotation (radians) of the arrow so it points along each direction.
+-- The "bag-arrow" atlas points right at 0, like Blizzard's buff frame arrow.
+local FLY_ROT = { RIGHT = 0, TOP = math.pi / 2, LEFT = math.pi, BOTTOM = 3 * math.pi / 2 }
+
+-- The anchor point on the opposite side, for attaching a button to the one before it.
+local OPPOSITE = { TOP = "BOTTOM", BOTTOM = "TOP", LEFT = "RIGHT", RIGHT = "LEFT" }
+
+-- Rogue poisons are recognised by name (ranks are roman-numeral suffixes), in
+-- the order they are listed in the pop-out.
+local POISON_FAMILIES = {
+    "Instant Poison", "Deadly Poison", "Crippling Poison",
+    "Mind-numbing Poison", "Wound Poison", "Anesthetic Poison",
+}
+
+local getItemInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+local getNumSlots = (C_Container and C_Container.GetContainerNumSlots) or GetContainerNumSlots
+
+local function poisonFamily(name)
+    for i, family in ipairs(POISON_FAMILIES) do
+        if name:sub(1, #family) == family then return i end
+    end
+end
+
+-- itemID, count, icon, link for a bag slot, on either bag API.
+local function bagItem(bag, slot)
+    if C_Container and C_Container.GetContainerItemInfo then
+        local info = C_Container.GetContainerItemInfo(bag, slot)
+        if info then return info.itemID, info.stackCount or 1, info.iconFileID, info.hyperlink end
+    elseif GetContainerItemInfo then
+        local icon, count, _, _, _, _, link = GetContainerItemInfo(bag, slot)
+        if link then return tonumber(link:match("item:(%d+)")), count or 1, icon, link end
+    end
+end
+
+-- Poisons in the bags, one entry per item with the total count across stacks.
+local function findPoisons()
+    local seen, list = {}, {}
+    for bag = 0, NUM_BAG_SLOTS or 4 do
+        for slot = 1, getNumSlots(bag) or 0 do
+            local id, count, icon, link = bagItem(bag, slot)
+            if id then
+                local entry = seen[id]
+                if entry then
+                    entry.count = entry.count + count
+                elseif entry == nil then
+                    local name, _, quality, _, minLevel = getItemInfo(id)
+                    local family = name and poisonFamily(name)
+                    if family then
+                        entry = { id = id, icon = icon, link = link, count = count,
+                                  family = family, level = minLevel or 0, quality = quality }
+                        list[#list + 1] = entry
+                    end
+                    seen[id] = entry or false -- remember non-poisons too
+                end
+            end
+        end
+    end
+    -- Within a family, the highest rank first.
+    table.sort(list, function(a, b)
+        if a.family ~= b.family then return a.family < b.family end
+        if a.level ~= b.level then return a.level > b.level end
+        return a.id > b.id
+    end)
+    return list
+end
+
+local flyout
+local flyButtons = {}
+
+local function createFlyButton(i)
+    local b = CreateFrame("Button", "MhmmRoguePoisonReminderFly" .. i, flyout, "SecureActionButtonTemplate")
+    b:SetSize(FLY_SIZE, FLY_SIZE)
+    b:SetClampedToScreen(true)
+    b:RegisterForClicks("LeftButtonUp")
+    b:SetAttribute("useOnKeyDown", false)
+
+    b.icon = b:CreateTexture(nil, "ARTWORK")
+    b.icon:SetPoint("TOPLEFT", ICON_INSET, -ICON_INSET)
+    b.icon:SetPoint("BOTTOMRIGHT", -ICON_INSET, ICON_INSET)
+    b.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+    addBorder(b)
+
+    b.count = b:CreateFontString(nil, "OVERLAY", "NumberFontNormal")
+    b.count:SetPoint("BOTTOMRIGHT", -2, 2)
+
+    local highlight = b:CreateTexture(nil, "HIGHLIGHT")
+    highlight:SetAllPoints()
+    highlight:SetTexture("Interface\\Buttons\\ButtonHilight-Square")
+    highlight:SetBlendMode("ADD")
+
+    b:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetHyperlink(self.link)
+        -- Hovering a pop-out poison lights up the weapon it would go on.
+        local owner = flyout and flyout.owner
+        if owner then owner.flyHover = true applyTint(owner) end
+        GameTooltip:Show()
+    end)
+    b:SetScript("OnLeave", function()
+        GameTooltip:Hide()
+        local owner = flyout and flyout.owner
+        if owner then owner.flyHover = false applyTint(owner) end
+    end)
+    -- The macro has already run by now; close the pop-out.
+    b:SetScript("PostClick", function() hideFlyout() end)
+    return b
+end
+
+function hideFlyout()
+    if flyout and flyout:IsShown() and not InCombatLockdown() then flyout:Hide() end
+end
+
+-- Opens the pop-out for icon f. Does nothing in combat, while a poison is
+-- already picked (the icon is clickable then), or while positioning icons.
+function showFlyout(f)
+    if InCombatLockdown() or SpellIsTargeting() or not db.locked then return end
+    local list = findPoisons()
+    if #list == 0 then hideFlyout() return end
+    local x = f:GetCenter()
+    if not x then return end
+
+    if not flyout then
+        flyout = CreateFrame("Frame", "MhmmRoguePoisonReminderFlyout", UIParent)
+        flyout:SetFrameStrata("HIGH")
+        -- Arrow between the icon and the poisons, pointing the way the pop-out opens.
+        flyout.arrow = flyout:CreateTexture(nil, "OVERLAY")
+        flyout.arrowOK = C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo("bag-arrow") ~= nil
+        if flyout.arrowOK then flyout.arrow:SetAtlas("bag-arrow") end
+        flyout:SetScript("OnHide", function(self)
+            if self.owner then self.owner.flyHover = false applyTint(self.owner) end
+        end)
+        flyout:Hide()
+        -- Close once the mouse has been off the icons and buttons for a moment.
+        flyout:SetScript("OnUpdate", function(self, elapsed)
+            if InCombatLockdown() then
+                self:SetAlpha(0) -- can't hide secure buttons in combat; at least don't show them
+                return
+            end
+            self:SetAlpha(1)
+            if SpellIsTargeting() then self:Hide() return end
+            local over = false
+            for _, icon in pairs(icons) do
+                if icon.hit:IsMouseOver() then over = true end
+            end
+            for _, b in ipairs(flyButtons) do
+                if b:IsShown() and b:IsMouseOver() then over = true end
+            end
+            if over then
+                self.idle = 0
+            else
+                self.idle = (self.idle or 0) + elapsed
+                if self.idle > 0.3 then self:Hide() end
+            end
+        end)
+    end
+
+    local scale = f:GetScale()
+    local side = FLY_DIR[db.flyoutSide] and db.flyoutSide or "TOP"
+    local dir = FLY_DIR[side]
+    for i = 1, MAX_FLY do
+        local entry, b = list[i], flyButtons[i]
+        if entry then
+            if not b then
+                b = createFlyButton(i)
+                flyButtons[i] = b
+            end
+            b.link = entry.link or ("item:" .. entry.id)
+            b.icon:SetTexture(entry.icon)
+            setBorderQuality(b, entry.quality)
+            b.count:SetText(entry.count)
+            b:SetAttribute("type1", "macro")
+            b:SetAttribute("macrotext1", "/use item:" .. entry.id .. "\n/use " .. SLOTS[f.key])
+            -- Same scale as the icon, so distances here are in icon units.
+            b:SetScale(scale)
+            -- Attached to the icon's click button (then to the previous button), so
+            -- every button shares the icon's centre line exactly, with no separately
+            -- rounded coordinates.
+            b:ClearAllPoints()
+            if i == 1 then
+                b:SetPoint(OPPOSITE[side], f.hit, side, dir[1] * FLY_GAP, dir[2] * FLY_GAP)
+            else
+                b:SetPoint(OPPOSITE[side], flyButtons[i - 1], side, dir[1] * FLY_PAD, dir[2] * FLY_PAD)
+            end
+            b:Show()
+        elseif b then
+            b:Hide()
+        end
+    end
+    if flyout.arrowOK then
+        flyout.arrow:SetSize(10 * scale, 16 * scale)
+        flyout.arrow:ClearAllPoints()
+        flyout.arrow:SetPoint("CENTER", f.hit, side,
+            dir[1] * FLY_GAP / 2 * scale, dir[2] * FLY_GAP / 2 * scale)
+        if flyout.arrow.SetRotation then flyout.arrow:SetRotation(FLY_ROT[db.flyoutSide] or FLY_ROT.TOP) end
+        flyout.arrow:Show()
+    end
+    flyout.owner = f
+    flyout.idle = 0
+    flyout:Show()
 end
 
 -- Slider says 0-200%; the game rejects a scale of exactly 0, so 0% is clamped
@@ -339,6 +624,7 @@ local function update()
     for key, f in pairs(icons) do
         local slot = SLOTS[key]
         local tex = GetInventoryItemTexture("player", slot)
+        setBorderQuality(f, db.showRarity and GetInventoryItemQuality("player", slot) or PLAIN_QUALITY)
         local st = info[key]
         f.label:SetShown(not db.locked)
 
@@ -447,33 +733,47 @@ function createOptionsPanel()
     place(sideLabel, 44, -236)
     sideLabel:SetText("Off hand sits on the main hand's:")
 
+    -- A row of Top / Left / Bottom / Right radio buttons: CheckButtons skinned
+    -- with Blizzard's radio texture (unchecked / checked / highlight laid out
+    -- side by side). The caller keeps exactly one checked, from onSelect.
     local SIDES = { { "TOP", "Top" }, { "LEFT", "Left" }, { "BOTTOM", "Bottom" }, { "RIGHT", "Right" } }
-    local sideButtons = {}
-    local function refreshLinkWidgets() end -- assigned below
-    for i, s in ipairs(SIDES) do
-        -- Radio button: a CheckButton skinned with Blizzard's radio texture
-        -- (unchecked / checked / highlight laid out side by side). Only one
-        -- side is ever selected; refreshLinkWidgets enforces that.
-        local b = CreateFrame("CheckButton", "MhmmRoguePoisonReminderSide" .. s[1], panel)
-        b:SetSize(16, 16)
-        place(b, 44 + (i - 1) * 80, -258)
-        b:SetNormalTexture("Interface\\Buttons\\UI-RadioButton")
-        b:GetNormalTexture():SetTexCoord(0, 0.25, 0, 1)
-        b:SetCheckedTexture("Interface\\Buttons\\UI-RadioButton")
-        b:GetCheckedTexture():SetTexCoord(0.25, 0.5, 0, 1)
-        b:SetHighlightTexture("Interface\\Buttons\\UI-RadioButton", "ADD")
-        b:GetHighlightTexture():SetTexCoord(0.5, 0.75, 0, 1)
-        b.text = b:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-        b.text:SetPoint("LEFT", b, "RIGHT", 4, 0)
-        b.text:SetText(s[2])
-        b.side = s[1]
-        b:SetScript("OnClick", function(self)
-            db.linkSide = self.side
-            layout()
-            refreshLinkWidgets()
-        end)
-        sideButtons[i] = b
+    local function createSideRadios(namePrefix, x, y, onSelect)
+        local buttons = {}
+        for i, s in ipairs(SIDES) do
+            local b = CreateFrame("CheckButton", "MhmmRoguePoisonReminder" .. namePrefix .. s[1], panel)
+            b:SetSize(16, 16)
+            place(b, x + (i - 1) * 80, y)
+            b:SetNormalTexture("Interface\\Buttons\\UI-RadioButton")
+            b:GetNormalTexture():SetTexCoord(0, 0.25, 0, 1)
+            b:SetCheckedTexture("Interface\\Buttons\\UI-RadioButton")
+            b:GetCheckedTexture():SetTexCoord(0.25, 0.5, 0, 1)
+            b:SetHighlightTexture("Interface\\Buttons\\UI-RadioButton", "ADD")
+            b:GetHighlightTexture():SetTexCoord(0.5, 0.75, 0, 1)
+            b.text = b:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+            b.text:SetPoint("LEFT", b, "RIGHT", 4, 0)
+            b.text:SetText(s[2])
+            b.side = s[1]
+            b:SetScript("OnClick", function(self) onSelect(self.side) end)
+            buttons[i] = b
+        end
+        return buttons
     end
+
+    local function refreshLinkWidgets() end -- assigned below
+    local sideButtons = createSideRadios("Side", 44, -258, function(side)
+        db.linkSide = side
+        layout()
+        refreshLinkWidgets()
+    end)
+
+    -- Which way the poison pop-out opens from an icon.
+    local flyLabel = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+    place(flyLabel, 16, -372)
+    flyLabel:SetText("Poison pop-out opens towards the:")
+    local flyRadios = createSideRadios("Fly", 20, -396, function(side)
+        db.flyoutSide = side
+        optionsRefresh()
+    end)
 
     local gap = CreateFrame("Slider", "MhmmRoguePoisonReminderGapSlider", panel, "OptionsSliderTemplate")
     place(gap, 44, -325)
@@ -528,12 +828,22 @@ function createOptionsPanel()
         layout() optionsRefresh()
     end)
 
+    local rarity = CreateFrame("CheckButton", "MhmmRoguePoisonReminderRarityCheck", panel, "UICheckButtonTemplate")
+    place(rarity, 16, -432)
+    _G[rarity:GetName() .. "Text"]:SetText("Show weapon rarity on the icon borders")
+    rarity:SetScript("OnClick", function(self)
+        db.showRarity = self:GetChecked() and true or false
+        update()
+    end)
+
     function optionsRefresh()
         refreshing = true
         slider:SetValue(db.scale)
         gap:SetValue(db.linkGap)
         refreshing = false
         refreshLinkWidgets()
+        for _, b in ipairs(flyRadios) do b:SetChecked(db.flyoutSide == b.side) end
+        rarity:SetChecked(db.showRarity)
         sliderText:SetText("Icon scale: " .. db.scale .. "%")
         lock:SetChecked(db.locked)
     end
@@ -567,6 +877,7 @@ local EVENTS = {
     "SPELLS_CHANGED", -- learning Poisons
     "PLAYER_REGEN_ENABLED", -- leave combat: resync click buttons
     "CURRENT_SPELL_CAST_CHANGED", -- poison targeting starts/stops
+    "PLAYER_REGEN_DISABLED", -- entering combat: close the poison pop-out
 }
 local ticker
 
@@ -615,6 +926,9 @@ frame:SetScript("OnEvent", function(self, event, arg1)
     elseif event == "PLAYER_LOGIN" then
         applyActive()
         return
+    elseif event == "PLAYER_REGEN_DISABLED" then
+        hideFlyout()
+        return
     end
     update()
 end)
@@ -662,6 +976,22 @@ SlashCmdList.MHMMROGUEPOISONREMINDER = function(msg)
         else
             say("usage: /mhmmpoison gap 0-10")
         end
+    elseif cmd == "rarity" then
+        local v = arg:lower()
+        if v == "on" then db.showRarity = true
+        elseif v == "off" then db.showRarity = false
+        else db.showRarity = not db.showRarity end
+        update() if optionsRefresh then optionsRefresh() end
+        say(db.showRarity and "weapon borders show item rarity." or "weapon borders are plain.")
+    elseif cmd == "popout" then
+        local side = arg:upper()
+        if FLY_DIR[side] then
+            db.flyoutSide = side
+            if optionsRefresh then optionsRefresh() end
+            say("poison pop-out opens towards the " .. side:lower() .. ".")
+        else
+            say("usage: /mhmmpoison popout top|bottom|left|right")
+        end
     elseif cmd == "options" or cmd == "config" then
         openOptions()
     elseif cmd == "reset" then
@@ -680,6 +1010,6 @@ SlashCmdList.MHMMROGUEPOISONREMINDER = function(msg)
         db.onlyRogue = not db.onlyRogue applyActive()
         say(db.onlyRogue and "only active on Rogues." or "active on all classes (for testing).")
     else
-        say("/mhmmpoison options | unlock | lock | scale <0-200> | link | side <x> | gap <0-10> | reset | test | status | all")
+        say("/mhmmpoison options | unlock | lock | scale <0-200> | link | side <x> | gap <0-10> | popout <side> | rarity | reset | test | status | all")
     end
 end

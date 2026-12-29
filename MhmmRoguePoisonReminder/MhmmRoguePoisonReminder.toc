@@ -2,7 +2,7 @@
 ## Title: Mhmm Rogue Poison Reminder
 ## Notes: Two movable icons for your main-hand and off-hand weapons. The one without a poison applied glows so you remember to reapply. A WoW Forever Addon created by and for the Mhmm Guild, developed using AI. These Addons are simple, lightweight and QOL.
 ## Author: dilapper
-## Version: 1.6.0
+## Version: 1.7.0
 ## X-Curse-Project-ID: 1904682
 ## SavedVariables: MhmmRoguePoisonReminderDB
 ## IconTexture: Interface\AddOns\MhmmRoguePoisonReminder\icon.tga
